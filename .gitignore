@@ -3,6 +3,10 @@ __pycache__/
 *$py.class
 .pytest_cache/
 *.egg-info/
+*.o
+*.a
+*.so
+compile_commands.json
 build/
 install/
 log/
