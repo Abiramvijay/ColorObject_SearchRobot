@@ -1,13 +1,14 @@
 # ColorObject_SearchRobot
 
 Autonomous mobile robot built with **ROS 2 Humble**, **Gazebo Classic 11**, **OpenCV**, **SLAM Toolbox**, **AMCL**, **TF2**, and **Nav2**.  
-A TurtleBot3 Burger (`burger_cam`) spawns a red ball at a random obstacle-free map coordinate, rotates to search with its wide-angle camera, detects the ball via HSV color segmentation, estimates its 3D/map coordinates using camera geometry, LiDAR fusion, and TF2 transforms, and navigates autonomously to the ball while avoiding obstacles.
+A TurtleBot3 Burger (`burger_cam`) rotates and searches the arena using its wide-angle camera (with Nav2 occlusion patrolling) while the user places a red ball anywhere in Gazebo using the mouse (or optionally spawns one randomly), detects the ball via HSV color segmentation, estimates its 3D/map coordinates using camera geometry, LiDAR fusion, and TF2 transforms, and navigates autonomously to the ball while avoiding obstacles.
 
 ---
 
 ## Features & Objectives
 - **Gazebo Simulation:** TurtleBot3 Burger with camera and 360° LiDAR (`turtlebot3_burger_cam`) inside `color_search_world.world`.
-- **Random Ball Spawning:** Custom Python node (`ball_spawner`) samples a valid free-space location from the occupancy map (enforcing obstacle clearance and minimum distance from the robot) and spawns `red_ball` via `/spawn_entity`.
+- **Interactive Mouse Ball Placement:** Custom Gazebo GUI plugin (`libmouse_ball_spawner_plugin.so`) lets the user left-click anywhere on the arena floor in Gazebo (or `Ctrl+Click` when toggled off) to place or relocate a red ball, plus a `Red Ball` model in Gazebo's **Insert** panel.
+- **Random Ball Spawning (Optional):** Custom Python node (`ball_spawner`, or `auto_spawn_ball:=true`) samples a valid free-space location from the occupancy map (enforcing obstacle clearance and minimum distance from the robot) and spawns `red_ball` via `/spawn_entity`.
 - **Mapping & Localization:** Pre-mapped environment via SLAM Toolbox (`slam.launch.py`, `slam_params.yaml`) and automatic AMCL localization (`set_initial_pose: true`).
 - **Autonomous Search & Occlusion Recovery:** Continuous rotation search with Nav2 fallback patrolling to clear viewpoints if a pillar occludes the ball.
 - **Computer Vision & 3D Localization:** OpenCV HSV segmentation, wide-angle camera lens ray projection (`camera_link`), apparent angular-size distance estimation, non-static-map LiDAR cross-checking, and TF2 transformation to the `map` frame.
@@ -26,6 +27,8 @@ color_object_search/
 ├── config/
 │   ├── nav2_params.yaml         # AMCL, Nav2 planner/controller, costmaps & velocity smoother
 │   └── slam_params.yaml         # SLAM Toolbox configuration
+├── include/color_object_search/
+│   └── mouse_ball_spawner_plugin.hpp
 ├── launch/
 │   ├── autonomous_search.launch.py  # Single-command full system bringup
 │   ├── navigation.launch.py         # Nav2 + AMCL bringup
@@ -34,19 +37,24 @@ color_object_search/
 ├── maps/
 │   ├── current_simulation_map.pgm
 │   └── current_simulation_map.yaml
-├── resource/
-│   └── color_object_search
+├── models/red_ball/
+│   ├── model.config
+│   └── model.sdf
 ├── rviz/
 │   └── color_object_search.rviz
+├── scripts/
+│   ├── ball_spawner
+│   └── color_search_node
+├── src/
+│   └── mouse_ball_spawner_plugin.cpp
 ├── test/
 │   ├── test_flake8.py
 │   ├── test_geometry_and_map.py
 │   └── test_pep257.py
 ├── worlds/
 │   └── color_search_world.world
-├── package.xml
-├── setup.cfg
-└── setup.py
+├── CMakeLists.txt
+└── package.xml
 ```
 
 ---
@@ -61,7 +69,7 @@ color_object_search/
 ## Build & Test
 ```bash
 source /opt/ros/humble/setup.bash
-cd ~/turtlebot3_ws
+cd ~/ihsl/turtlebot3_ws
 colcon build --packages-select color_object_search --symlink-install
 source install/setup.bash
 colcon test --packages-select color_object_search
@@ -72,16 +80,22 @@ colcon test-result --verbose
 
 ## Running the Project
 
-### Option 1: Single-Command Full Launch (Recommended)
+### Option 1: Single-Command Full Launch (Recommended — Mouse Placement)
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/turtlebot3_ws/install/setup.bash
+source ~/ihsl/turtlebot3_ws/install/setup.bash
 ros2 launch color_object_search autonomous_search.launch.py
 ```
+Once Gazebo opens:
+- **Left-click anywhere on the arena floor** (with `Place Red Ball: ON` in the top-left overlay, or hold `Ctrl+Click` anytime) to add the red ball with the mouse.
+- Alternatively, insert **Red Ball** from Gazebo's left **Insert** tab with the mouse.
+- The robot will automatically rotate to search, find the ball, and navigate to it. Click a new spot anytime to move the ball and trigger a new search.
+
 Optional arguments:
+- `auto_spawn_ball:=true` — automatically spawn a red ball at a random free pose instead of waiting for mouse input
 - `use_rviz:=false` — disable RViz2
 - `gui:=false` — run Gazebo headless
-- `spawn_seed:=42` — deterministic ball spawn position (`-1` for random)
+- `spawn_seed:=42` — deterministic ball spawn position (`-1` for random, used with `auto_spawn_ball:=true`)
 
 ### Option 2: Separate Terminals
 Source ROS 2 and the workspace in each terminal:

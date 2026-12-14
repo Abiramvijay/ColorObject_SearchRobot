@@ -20,6 +20,10 @@
         <view_controller>orbit</view_controller>
         <projection_type>perspective</projection_type>
       </camera>
+      <plugin name="mouse_ball_spawner" filename="libmouse_ball_spawner_plugin.so">
+        <ball_radius>0.10</ball_radius>
+        <model_prefix>red_ball</model_prefix>
+      </plugin>
     </gui>
 
     <physics type="ode">

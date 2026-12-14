@@ -78,8 +78,11 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'auto_spawn_ball',
-            default_value='true',
-            description='Automatically spawn a red ball at a random free location',
+            default_value='false',
+            description=(
+                'Automatically spawn a red ball at a random free location '
+                '(false waits for user mouse placement)'
+            ),
         ),
         DeclareLaunchArgument(
             'spawn_seed',

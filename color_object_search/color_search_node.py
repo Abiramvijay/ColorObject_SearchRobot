@@ -29,6 +29,8 @@ from color_object_search.map_utils import OccupancyMap
 
 
 class SearchState(Enum):
+    """Finite state machine states for camera-based ball search and navigation."""
+
     WAIT_READY = 0
     SPAWN_BALL = 1
     SEARCHING = 2
@@ -67,7 +69,7 @@ class ColorSearchNode(Node):
         super().__init__('color_search_node')
 
         # Configurable parameters
-        self.declare_parameter('auto_spawn_ball', True)
+        self.declare_parameter('auto_spawn_ball', False)
         self.declare_parameter('map_yaml', '')
         self.declare_parameter('ball_radius', 0.10)
         self.declare_parameter('standoff_distance', 0.38)
@@ -119,13 +121,14 @@ class ColorSearchNode(Node):
             MarkerArray, '/detected_ball_marker', 10
         )
 
-        # Nav2 action client & Gazebo spawn clients
+        # Nav2 action client & Gazebo spawn clients (used only when auto_spawn_ball=True)
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.get_models_cli = self.create_client(GetModelList, '/get_model_list')
         self.delete_cli = self.create_client(DeleteEntity, '/delete_entity')
         self.spawn_cli = self.create_client(SpawnEntity, '/spawn_entity')
         self.spawn_in_flight = False
         self.pending_spawn_xy: Optional[Tuple[float, float]] = None
+        self.reached_lost_since: Optional[rclpy.time.Time] = None
 
         # Sensor state
         self.camera_info: Optional[CameraInfo] = None
@@ -773,6 +776,21 @@ class ColorSearchNode(Node):
         self.last_yaw = None
         self._set_state(SearchState.SEARCHING)
 
+    def _reset_search_cycle(self) -> None:
+        """Reset search state and start rotating to find the ball with the camera."""
+        self._cancel_nav()
+        self._stop_robot()
+        self.accumulated_yaw = 0.0
+        self.last_yaw = None
+        self.consecutive_hits = 0
+        self.latest_detection = None
+        self.detection_history.clear()
+        self.estimated_ball_xy = None
+        self.refine_count = 0
+        self.patrol_index = 0
+        self.reached_lost_since = None
+        self._set_state(SearchState.SEARCHING)
+
     def control_loop(self) -> None:
         """Run main state-machine loop at 10 Hz."""
         if self.state == SearchState.WAIT_READY:
@@ -785,7 +803,8 @@ class ColorSearchNode(Node):
                 and spawn_ok
             ):
                 self.get_logger().info(
-                    f'System ready! Robot localized at ({robot_pose[0]:.2f}, {robot_pose[1]:.2f})'
+                    f'System ready! Robot localized at '
+                    f'({robot_pose[0]:.2f}, {robot_pose[1]:.2f})'
                 )
                 self._set_state(
                     SearchState.SPAWN_BALL if self.auto_spawn else SearchState.SEARCHING
@@ -888,7 +907,30 @@ class ColorSearchNode(Node):
             self._send_nav_goal(gx, gy, gyaw, is_patrol=False)
             return
 
-        # NAVIGATING and REACHED: Nav2 owns /cmd_vel (or robot is stopped).
+        if self.state == SearchState.REACHED:
+            det = self.latest_detection
+            if det is None:
+                now = self.get_clock().now()
+                if self.reached_lost_since is None:
+                    self.reached_lost_since = now
+                elif (now - self.reached_lost_since).nanoseconds * 1e-9 > 1.0:
+                    self.get_logger().info(
+                        'Ball left camera view; rotating to search...'
+                    )
+                    self._reset_search_cycle()
+                return
+
+            self.reached_lost_since = None
+            d_cam = self._estimate_ball_distance_from_camera(det)
+            if d_cam > 0.75 and self.consecutive_hits >= 3:
+                self.get_logger().info(
+                    f'Ball moved farther away (cam_dist={d_cam:.2f} m); re-centering...'
+                )
+                self.refine_count = 0
+                self._set_state(SearchState.CENTERING)
+            return
+
+        # NAVIGATING: Nav2 owns /cmd_vel.
 
 
 def main(args=None):

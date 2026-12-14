@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Entry point for the standalone Gazebo red ball spawner node."""
+
+from color_object_search.ball_spawner import main
+
+if __name__ == '__main__':
+    main()
